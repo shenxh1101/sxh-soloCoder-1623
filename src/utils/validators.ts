@@ -1,4 +1,5 @@
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE } from "./constants";
+import { useConfigStore } from "../store/useConfigStore";
 
 export interface ValidationResult {
   valid: boolean;
@@ -32,14 +33,15 @@ export const validateItemDescription = (description: string): ValidationResult =
 };
 
 export const validateItemPrice = (price: number): ValidationResult => {
+  const { maxPrice } = useConfigStore.getState().tradeRules;
   if (isNaN(price) || price === undefined || price === null) {
     return { valid: false, message: "请输入物品价格" };
   }
   if (price < 0) {
     return { valid: false, message: "物品价格不能为负数" };
   }
-  if (price > 99999) {
-    return { valid: false, message: "物品价格不能超过99999元" };
+  if (price > maxPrice) {
+    return { valid: false, message: `物品价格不能超过${maxPrice}元` };
   }
   return { valid: true };
 };

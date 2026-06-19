@@ -1,16 +1,25 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Filter, ChevronDown, X } from "lucide-react";
+import { Search, Filter, ChevronDown, X, Package, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ItemGrid from "@/components/common/ItemGrid";
 import { useItemStore } from "@/store/useItemStore";
+import { useAuthStore } from "@/store/useAuthStore";
+import { usePermission } from "@/hooks/usePermission";
 import { Item, ItemStatus } from "@/types";
 import { ITEM_STATUS_LABELS, ITEM_STATUS_COLORS } from "@/utils/constants";
+import StatusBadge from "@/components/ui/StatusBadge";
+
+type ViewMode = "market" | "my";
 
 export default function ItemList() {
   const navigate = useNavigate();
-  const { items, categories, searchItems } = useItemStore();
+  const { items, categories, searchItems, getMarketItems, getItemsByPublisher } =
+    useItemStore();
+  const currentUser = useAuthStore((s) => s.currentUser);
+  const { isAdmin } = usePermission();
 
+  const [viewMode, setViewMode] = useState<ViewMode>("market");
   const [keyword, setKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<ItemStatus | "">("");
@@ -20,13 +29,23 @@ export default function ItemList() {
 
   const statusOptions = Object.keys(ITEM_STATUS_LABELS) as ItemStatus[];
 
+  const baseItems = useMemo(() => {
+    if (viewMode === "my" && currentUser) {
+      return getItemsByPublisher(currentUser.id);
+    }
+    if (currentUser && !isAdmin) {
+      return getMarketItems(currentUser.id);
+    }
+    return items.filter((i) => i.status === "approved" && i.stock > 0);
+  }, [viewMode, currentUser, isAdmin, items, getMarketItems, getItemsByPublisher]);
+
   const filteredItems = useMemo(() => {
     return searchItems(
       keyword,
       selectedCategory || undefined,
-      selectedStatus || undefined
-    );
-  }, [keyword, selectedCategory, selectedStatus, searchItems, items]);
+      viewMode === "my" ? selectedStatus || undefined : undefined
+    ).filter((item) => baseItems.some((bi) => bi.id === item.id));
+  }, [keyword, selectedCategory, selectedStatus, searchItems, baseItems, viewMode]);
 
   const handleItemClick = (item: Item) => {
     navigate(`/items/${item.id}`);
@@ -44,6 +63,10 @@ export default function ItemList() {
   const selectedStatusLabel = selectedStatus
     ? ITEM_STATUS_LABELS[selectedStatus]
     : "";
+
+  const myItemCount = currentUser
+    ? getItemsByPublisher(currentUser.id).length
+    : 0;
 
   const SidebarFilters = (
     <div className="space-y-6">
@@ -81,46 +104,48 @@ export default function ItemList() {
         </div>
       </div>
 
-      <div>
-        <h3 className="text-sm font-semibold text-white mb-3">状态</h3>
-        <div className="space-y-2">
-          <button
-            onClick={() => setSelectedStatus("")}
-            className={cn(
-              "w-full text-left px-3 py-2 rounded-lg text-sm transition-colors",
-              !selectedStatus
-                ? "bg-primary-500/20 text-primary-400"
-                : "text-dark-300 hover:bg-white/5 hover:text-white"
-            )}
-          >
-            全部状态
-          </button>
-          {statusOptions.map((status) => (
+      {viewMode === "my" && (
+        <div>
+          <h3 className="text-sm font-semibold text-white mb-3">状态</h3>
+          <div className="space-y-2">
             <button
-              key={status}
-              onClick={() => {
-                setSelectedStatus(status);
-                setShowMobileSidebar(false);
-              }}
+              onClick={() => setSelectedStatus("")}
               className={cn(
                 "w-full text-left px-3 py-2 rounded-lg text-sm transition-colors",
-                selectedStatus === status
+                !selectedStatus
                   ? "bg-primary-500/20 text-primary-400"
                   : "text-dark-300 hover:bg-white/5 hover:text-white"
               )}
             >
-              <span
+              全部状态
+            </button>
+            {statusOptions.map((status) => (
+              <button
+                key={status}
+                onClick={() => {
+                  setSelectedStatus(status);
+                  setShowMobileSidebar(false);
+                }}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs",
-                  ITEM_STATUS_COLORS[status]
+                  "w-full text-left px-3 py-2 rounded-lg text-sm transition-colors",
+                  selectedStatus === status
+                    ? "bg-primary-500/20 text-primary-400"
+                    : "text-dark-300 hover:bg-white/5 hover:text-white"
                 )}
               >
-                {ITEM_STATUS_LABELS[status]}
-              </span>
-            </button>
-          ))}
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs",
+                    ITEM_STATUS_COLORS[status]
+                  )}
+                >
+                  {ITEM_STATUS_LABELS[status]}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 
@@ -186,50 +211,52 @@ export default function ItemList() {
                 )}
               </div>
 
-              <div className="relative">
-                <button
-                  onClick={() => {
-                    setShowStatusDropdown(!showStatusDropdown);
-                    setShowCategoryDropdown(false);
-                  }}
-                  className="h-11 px-4 rounded-xl border border-white/10 bg-dark-800/50 text-white hover:bg-white/5 transition-colors flex items-center gap-2"
-                >
-                  <span className="text-dark-400">
-                    {selectedStatusLabel || "状态"}
-                  </span>
-                  <ChevronDown className="h-4 w-4 text-dark-400" />
-                </button>
-                {showStatusDropdown && (
-                  <div className="absolute right-0 mt-2 w-48 rounded-xl border border-white/10 bg-dark-900/95 backdrop-blur-xl shadow-xl z-50 py-1">
-                    <button
-                      onClick={() => {
-                        setSelectedStatus("");
-                        setShowStatusDropdown(false);
-                      }}
-                      className="w-full text-left px-4 py-2 text-sm text-dark-300 hover:bg-white/5 hover:text-white transition-colors"
-                    >
-                      全部状态
-                    </button>
-                    {statusOptions.map((status) => (
+              {viewMode === "my" && (
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      setShowStatusDropdown(!showStatusDropdown);
+                      setShowCategoryDropdown(false);
+                    }}
+                    className="h-11 px-4 rounded-xl border border-white/10 bg-dark-800/50 text-white hover:bg-white/5 transition-colors flex items-center gap-2"
+                  >
+                    <span className="text-dark-400">
+                      {selectedStatusLabel || "状态"}
+                    </span>
+                    <ChevronDown className="h-4 w-4 text-dark-400" />
+                  </button>
+                  {showStatusDropdown && (
+                    <div className="absolute right-0 mt-2 w-48 rounded-xl border border-white/10 bg-dark-900/95 backdrop-blur-xl shadow-xl z-50 py-1">
                       <button
-                        key={status}
                         onClick={() => {
-                          setSelectedStatus(status);
+                          setSelectedStatus("");
                           setShowStatusDropdown(false);
                         }}
-                        className={cn(
-                          "w-full text-left px-4 py-2 text-sm transition-colors",
-                          selectedStatus === status
-                            ? "text-primary-400 bg-primary-500/10"
-                            : "text-dark-300 hover:bg-white/5 hover:text-white"
-                        )}
+                        className="w-full text-left px-4 py-2 text-sm text-dark-300 hover:bg-white/5 hover:text-white transition-colors"
                       >
-                        {ITEM_STATUS_LABELS[status]}
+                        全部状态
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      {statusOptions.map((status) => (
+                        <button
+                          key={status}
+                          onClick={() => {
+                            setSelectedStatus(status);
+                            setShowStatusDropdown(false);
+                          }}
+                          className={cn(
+                            "w-full text-left px-4 py-2 text-sm transition-colors",
+                            selectedStatus === status
+                              ? "text-primary-400 bg-primary-500/10"
+                              : "text-dark-300 hover:bg-white/5 hover:text-white"
+                          )}
+                        >
+                          {ITEM_STATUS_LABELS[status]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <button
                 onClick={() => setShowMobileSidebar(true)}
@@ -298,11 +325,68 @@ export default function ItemList() {
           </aside>
 
           <main className="flex-1 min-w-0">
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    setViewMode("market");
+                    setSelectedStatus("");
+                    handleClearFilters();
+                  }}
+                  className={cn(
+                    "px-4 py-2 rounded-lg text-sm font-medium transition-all",
+                    viewMode === "market"
+                      ? "bg-primary-500 text-white shadow-lg shadow-primary-500/30"
+                      : "bg-white/5 text-dark-300 hover:bg-white/10 hover:text-white"
+                  )}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Eye className="w-4 h-4" />
+                    浏览物品
+                  </span>
+                </button>
+                {currentUser && (
+                  <button
+                    onClick={() => {
+                      setViewMode("my");
+                      handleClearFilters();
+                    }}
+                    className={cn(
+                      "px-4 py-2 rounded-lg text-sm font-medium transition-all",
+                      viewMode === "my"
+                        ? "bg-primary-500 text-white shadow-lg shadow-primary-500/30"
+                        : "bg-white/5 text-dark-300 hover:bg-white/10 hover:text-white"
+                    )}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Package className="w-4 h-4" />
+                      我的物品
+                      {myItemCount > 0 && (
+                        <span className="ml-1 text-xs opacity-70">
+                          ({myItemCount})
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                )}
+              </div>
               <p className="text-sm text-dark-400">
-                共 <span className="text-white font-medium">{filteredItems.length}</span> 件物品
+                {viewMode === "market" ? "可购买/交换" : "我发布的"}{" "}
+                <span className="text-white font-medium">
+                  {filteredItems.length}
+                </span>{" "}
+                件物品
               </p>
             </div>
+
+            {viewMode === "my" && (
+              <div className="mb-4 p-3 rounded-xl bg-blue-500/5 border border-blue-500/10">
+                <p className="text-xs text-blue-400">
+                  此处展示您发布的所有物品，包括待审核、已拒绝、已清理等状态。其他员工在浏览物品时仅能看到已上架且有库存的商品。
+                </p>
+              </div>
+            )}
+
             <ItemGrid items={filteredItems} onItemClick={handleItemClick} />
           </main>
         </div>

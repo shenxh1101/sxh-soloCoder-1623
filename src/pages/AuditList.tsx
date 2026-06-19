@@ -14,6 +14,7 @@ import {
 import { usePermission } from "@/hooks/usePermission";
 import { useTimer } from "@/hooks/useTimer";
 import { useItemStore } from "@/store/useItemStore";
+import { useConfigStore } from "@/store/useConfigStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useToast } from "@/components/ui/Toast";
 import { Item, ItemStatus } from "@/types";
@@ -32,7 +33,6 @@ export default function AuditList() {
   const items = useItemStore((s) => s.items);
   const approveItem = useItemStore((s) => s.approveItem);
   const rejectItem = useItemStore((s) => s.rejectItem);
-  const autoApproveExpiredItems = useItemStore((s) => s.autoApproveExpiredItems);
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<TabType>("pending");
@@ -47,10 +47,6 @@ export default function AuditList() {
       navigate("/");
     }
   }, [canAudit, navigate]);
-
-  useEffect(() => {
-    autoApproveExpiredItems();
-  }, [autoApproveExpiredItems]);
 
   const filteredItems = useMemo(() => {
     let result = items.filter((item) => item.status === activeTab);
@@ -70,7 +66,8 @@ export default function AuditList() {
   ];
 
   const getDeadline = (createdAt: string): string => {
-    return addHours(new Date(createdAt), 48).toISOString();
+    const { autoApproveHours } = useConfigStore.getState().tradeRules;
+    return addHours(new Date(createdAt), autoApproveHours).toISOString();
   };
 
   const handleSelectAll = () => {

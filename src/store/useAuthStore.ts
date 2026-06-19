@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import { User, UserRole } from "../types";
 import { mockUsers } from "../utils/mockData";
 
@@ -10,22 +11,29 @@ interface AuthState {
   setCurrentUser: (user: User | null) => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
-  currentUser: mockUsers[0],
-  isAuthenticated: true,
-  login: (userId: string) => {
-    const user = mockUsers.find((u) => u.id === userId);
-    if (user) {
-      set({ currentUser: user, isAuthenticated: true });
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set) => ({
+      currentUser: null,
+      isAuthenticated: false,
+      login: (userId: string) => {
+        const user = mockUsers.find((u) => u.id === userId);
+        if (user) {
+          set({ currentUser: user, isAuthenticated: true });
+        }
+      },
+      logout: () => {
+        set({ currentUser: null, isAuthenticated: false });
+      },
+      setCurrentUser: (user: User | null) => {
+        set({ currentUser: user, isAuthenticated: !!user });
+      },
+    }),
+    {
+      name: "auth-storage",
     }
-  },
-  logout: () => {
-    set({ currentUser: null, isAuthenticated: false });
-  },
-  setCurrentUser: (user: User | null) => {
-    set({ currentUser: user, isAuthenticated: !!user });
-  },
-}));
+  )
+);
 
 export const selectCurrentUser = (state: AuthState) => state.currentUser;
 export const selectIsAuthenticated = (state: AuthState) => state.isAuthenticated;

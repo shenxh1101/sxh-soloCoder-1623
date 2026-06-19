@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { ToastProvider } from "@/components/ui/Toast";
 import AppLayout from "@/components/layout/AppLayout";
+import BackgroundTasks from "@/components/common/BackgroundTasks";
 import { useAuthStore } from "@/store/useAuthStore";
 import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
@@ -22,6 +23,7 @@ export default function App() {
   return (
     <ToastProvider>
       <Router>
+        <BackgroundTasks />
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/" element={<HomeRedirect />} />
