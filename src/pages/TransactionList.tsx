@@ -1,5 +1,5 @@
-import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useMemo, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Package,
   ShoppingCart,
@@ -29,11 +29,13 @@ import {
 } from "@/utils/constants";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import StarRating from "@/components/ui/StarRating";
+import { cn } from "@/lib/utils";
 
 type TabType = "all" | "buyer" | "seller" | "pending" | "completed";
 
 export default function TransactionList() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const currentUser = useAuthStore((s) => s.currentUser);
   const transactions = useTransactionStore((s) => s.transactions);
   const reviews = useTransactionStore((s) => s.reviews);
@@ -45,7 +47,15 @@ export default function TransactionList() {
   const items = useItemStore((s) => s.items);
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<TabType>("all");
+  const tabParam = searchParams.get("tab") as TabType | null;
+  const highlightId = searchParams.get("highlight");
+
+  const [activeTab, setActiveTab] = useState<TabType>(() => {
+    if (tabParam && ["all", "buyer", "seller", "pending", "completed"].includes(tabParam)) {
+      return tabParam;
+    }
+    return "all";
+  });
   const [cancelDialog, setCancelDialog] = useState<{ open: boolean; id: string | null }>({
     open: false,
     id: null,
@@ -54,6 +64,20 @@ export default function TransactionList() {
     open: false,
     id: null,
   });
+
+  useEffect(() => {
+    if (tabParam && ["all", "buyer", "seller", "pending", "completed"].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
+
+  const handleTabChange = (tab: TabType) => {
+    setActiveTab(tab);
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", tab);
+    if (highlightId) params.set("highlight", highlightId);
+    navigate(`/transactions?${params.toString()}`, { replace: true });
+  };
 
   const filteredTransactions = useMemo(() => {
     if (!currentUser) return [];
@@ -164,7 +188,7 @@ export default function TransactionList() {
             {tabs.map((tab) => (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => handleTabChange(tab.key)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                   activeTab === tab.key
                     ? "bg-primary-500 text-white shadow-lg shadow-primary-500/30"
@@ -191,6 +215,7 @@ export default function TransactionList() {
                 const myRole = getMyRole(tx);
                 const myReview = getUserReview(tx.id);
                 const canReviewNow = currentUser ? canReview(tx.id, currentUser.id) : false;
+                const isHighlighted = highlightId === tx.id;
 
                 return (
                   <TransactionCard
@@ -201,6 +226,7 @@ export default function TransactionList() {
                     myRole={myRole}
                     myReview={myReview}
                     canReview={canReviewNow}
+                    highlight={isHighlighted}
                     onConfirm={() => handleConfirm(tx.id)}
                     onComplete={() => setCompleteDialog({ open: true, id: tx.id })}
                     onCancel={() => setCancelDialog({ open: true, id: tx.id })}
@@ -243,6 +269,7 @@ interface TransactionCardProps {
   myRole: "buyer" | "seller";
   myReview: Review | undefined;
   canReview: boolean;
+  highlight?: boolean;
   onConfirm: () => void;
   onComplete: () => void;
   onCancel: () => void;
@@ -256,13 +283,19 @@ function TransactionCard({
   myRole,
   myReview,
   canReview,
+  highlight = false,
   onConfirm,
   onComplete,
   onCancel,
   onGoReview,
 }: TransactionCardProps) {
   return (
-    <div className="rounded-xl border border-white/10 bg-dark-900/30 hover:bg-dark-800/40 hover:border-primary-500/20 transition-all duration-300 overflow-hidden">
+    <div className={cn(
+      "rounded-xl border bg-dark-900/30 hover:bg-dark-800/40 hover:border-primary-500/20 transition-all duration-300 overflow-hidden",
+      highlight
+        ? "border-primary-500/50 ring-2 ring-primary-500/30 animate-pulse"
+        : "border-white/10"
+    )}>
       <div className="p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="w-full sm:w-24 h-24 sm:h-24 rounded-xl bg-dark-800 overflow-hidden flex-shrink-0 border border-white/10">

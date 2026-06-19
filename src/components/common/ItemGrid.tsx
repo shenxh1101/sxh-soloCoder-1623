@@ -8,6 +8,7 @@ interface ItemGridProps {
   onItemClick?: (item: Item) => void;
   loading?: boolean;
   className?: string;
+  highlightId?: string;
 }
 
 function SkeletonCard() {
@@ -43,6 +44,7 @@ export default function ItemGrid({
   onItemClick,
   loading = false,
   className,
+  highlightId,
 }: ItemGridProps) {
   if (loading) {
     return (
@@ -80,7 +82,7 @@ export default function ItemGrid({
       )}
     >
       {items.map((item) => (
-        <ItemCard key={item.id} item={item} onClick={onItemClick} />
+        <ItemCard key={item.id} item={item} onClick={onItemClick} highlight={item.id === highlightId} />
       ))}
     </div>
   );

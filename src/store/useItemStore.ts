@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { Item, ItemStatus, DashboardStats } from "../types";
+import { Item, ItemStatus, DashboardStats, AuditLog } from "../types";
 import { mockItems, mockUsers, mockTransactions } from "../utils/mockData";
 import { generateId, addDays } from "../utils/formatters";
 import { useConfigStore } from "./useConfigStore";
@@ -34,6 +34,10 @@ interface ItemStore {
   getDashboardStats: () => DashboardStats;
   searchItems: (keyword: string, categoryId?: string, status?: ItemStatus) => Item[];
   getMarketItems: (userId: string) => Item[];
+  addAuditLog: (itemId: string, log: Omit<AuditLog, "id" | "itemId" | "createdAt">) => void;
+  batchApproveItems: (ids: string[], auditorId: string, comment?: string) => void;
+  batchRejectItems: (ids: string[], auditorId: string, comment: string) => void;
+  getItemsByCategory: (categoryId: string) => Item[];
 }
 
 export const useItemStore = create<ItemStore>()(
@@ -90,10 +94,23 @@ export const useItemStore = create<ItemStore>()(
 
       approveItem: (id, auditorId, comment) => {
         const item = get().getItem(id);
+        const auditLog: AuditLog = {
+          id: generateId(),
+          itemId: id,
+          auditorId,
+          status: "approved",
+          comment: comment || "审核通过",
+          createdAt: new Date().toISOString(),
+        };
         set({
           items: get().items.map((item) =>
             item.id === id
-              ? { ...item, status: "approved", auditComment: comment }
+              ? {
+                  ...item,
+                  status: "approved",
+                  auditComment: comment,
+                  auditLogs: [...(item.auditLogs || []), auditLog],
+                }
               : item
           ),
         });
@@ -105,16 +122,31 @@ export const useItemStore = create<ItemStore>()(
             title: "物品审核通过",
             content: `您发布的「${item.title}」已被${auditor?.name ?? "管理员"}审核通过，现已上架。`,
             relatedId: id,
+            relatedType: "item",
+            extra: { status: "approved" },
           });
         }
       },
 
       rejectItem: (id, auditorId, comment) => {
         const item = get().getItem(id);
+        const auditLog: AuditLog = {
+          id: generateId(),
+          itemId: id,
+          auditorId,
+          status: "rejected",
+          comment,
+          createdAt: new Date().toISOString(),
+        };
         set({
           items: get().items.map((item) =>
             item.id === id
-              ? { ...item, status: "rejected", auditComment: comment }
+              ? {
+                  ...item,
+                  status: "rejected",
+                  auditComment: comment,
+                  auditLogs: [...(item.auditLogs || []), auditLog],
+                }
               : item
           ),
         });
@@ -126,14 +158,117 @@ export const useItemStore = create<ItemStore>()(
             title: "物品审核未通过",
             content: `您发布的「${item.title}」被${auditor?.name ?? "管理员"}拒绝，原因：${comment}`,
             relatedId: id,
+            relatedType: "item",
+            extra: { status: "rejected" },
           });
         }
+      },
+
+      addAuditLog: (itemId, log) => {
+        const auditLog: AuditLog = {
+          id: generateId(),
+          itemId,
+          ...log,
+          createdAt: new Date().toISOString(),
+        };
+        set({
+          items: get().items.map((item) =>
+            item.id === itemId
+              ? { ...item, auditLogs: [...(item.auditLogs || []), auditLog] }
+              : item
+          ),
+        });
+      },
+
+      batchApproveItems: (ids, auditorId, comment) => {
+        const now = new Date().toISOString();
+        const updatedItems = get().items.map((item) => {
+          if (ids.includes(item.id)) {
+            const auditLog: AuditLog = {
+              id: generateId(),
+              itemId: item.id,
+              auditorId,
+              status: "approved",
+              comment: comment || "批量审核通过",
+              createdAt: now,
+            };
+            return {
+              ...item,
+              status: "approved" as ItemStatus,
+              auditComment: comment,
+              auditLogs: [...(item.auditLogs || []), auditLog],
+            };
+          }
+          return item;
+        });
+        set({ items: updatedItems });
+
+        const auditor = mockUsers.find((u) => u.id === auditorId);
+        ids.forEach((id) => {
+          const item = get().getItem(id);
+          if (item) {
+            useNotificationStore.getState().addNotification({
+              userId: item.publisherId,
+              type: "audit",
+              title: "物品审核通过",
+              content: `您发布的「${item.title}」已被${auditor?.name ?? "管理员"}批量审核通过，现已上架。`,
+              relatedId: id,
+              relatedType: "item",
+              extra: { status: "approved" },
+            });
+          }
+        });
+      },
+
+      batchRejectItems: (ids, auditorId, comment) => {
+        const now = new Date().toISOString();
+        const updatedItems = get().items.map((item) => {
+          if (ids.includes(item.id)) {
+            const auditLog: AuditLog = {
+              id: generateId(),
+              itemId: item.id,
+              auditorId,
+              status: "rejected",
+              comment,
+              createdAt: now,
+            };
+            return {
+              ...item,
+              status: "rejected" as ItemStatus,
+              auditComment: comment,
+              auditLogs: [...(item.auditLogs || []), auditLog],
+            };
+          }
+          return item;
+        });
+        set({ items: updatedItems });
+
+        const auditor = mockUsers.find((u) => u.id === auditorId);
+        ids.forEach((id) => {
+          const item = get().getItem(id);
+          if (item) {
+            useNotificationStore.getState().addNotification({
+              userId: item.publisherId,
+              type: "audit",
+              title: "物品审核未通过",
+              content: `您发布的「${item.title}」被${auditor?.name ?? "管理员"}批量拒绝，原因：${comment}`,
+              relatedId: id,
+              relatedType: "item",
+              extra: { status: "rejected" },
+            });
+          }
+        });
+      },
+
+      getItemsByCategory: (categoryId) => {
+        return get().items.filter((item) => item.categoryId === categoryId);
       },
 
       autoApproveExpiredItems: () => {
         const { autoApproveHours } = useConfigStore.getState().tradeRules;
         const now = new Date();
         const approvedIds: string[] = [];
+        const nowStr = now.toISOString();
         const updated = get().items.map((item) => {
           if (item.status === "pending") {
             const createdAt = new Date(item.createdAt);
@@ -141,13 +276,39 @@ export const useItemStore = create<ItemStore>()(
               (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60);
             if (diffHours >= autoApproveHours) {
               approvedIds.push(item.id);
-              return { ...item, status: "approved" as ItemStatus };
+              const auditLog: AuditLog = {
+                id: generateId(),
+                itemId: item.id,
+                auditorId: "system",
+                status: "approved",
+                comment: "系统自动审核通过",
+                createdAt: nowStr,
+              };
+              return {
+                ...item,
+                status: "approved" as ItemStatus,
+                auditLogs: [...(item.auditLogs || []), auditLog],
+              };
             }
           }
           return item;
         });
         if (approvedIds.length > 0) {
           set({ items: updated });
+          approvedIds.forEach((id) => {
+            const item = get().getItem(id);
+            if (item) {
+              useNotificationStore.getState().addNotification({
+                userId: item.publisherId,
+                type: "audit",
+                title: "物品自动审核通过",
+                content: `您发布的「${item.title}」已超过审核时限，系统自动审核通过，现已上架。`,
+                relatedId: id,
+                relatedType: "item",
+                extra: { status: "approved" },
+              });
+            }
+          });
         }
         return approvedIds;
       },
@@ -170,6 +331,20 @@ export const useItemStore = create<ItemStore>()(
         });
         if (cleanedIds.length > 0) {
           set({ items: updated });
+          cleanedIds.forEach((id) => {
+            const item = get().getItem(id);
+            if (item) {
+              useNotificationStore.getState().addNotification({
+                userId: item.publisherId,
+                type: "cleanup",
+                title: "物品已自动清理",
+                content: `您发布的「${item.title}」已上架超过 ${cleanupDays} 天未成交，系统已自动清理下架。`,
+                relatedId: id,
+                relatedType: "item",
+                extra: { status: "cleaned", tab: "my" },
+              });
+            }
+          });
         }
         return cleanedIds;
       },

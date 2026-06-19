@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Bell,
   CheckCheck,
@@ -58,18 +58,58 @@ const TYPE_BADGE_MAP: Record<NotificationType, string> = {
   system: "bg-primary-500/10 text-primary-400 border-primary-500/30",
 };
 
-function getNotificationRoute(type: NotificationType, relatedId?: string): string | null {
+function getNotificationRoute(notification: Notification): string | null {
+  const { type, relatedId, extra } = notification;
+  const params = new URLSearchParams();
+
   switch (type) {
     case "audit":
-      return relatedId ? `/items/${relatedId}` : "/items";
+      if (relatedId) {
+        return `/items/${relatedId}`;
+      }
+      return "/items";
+
     case "transaction":
-      return "/transactions";
+      if (extra?.tab) {
+        params.set("tab", extra.tab);
+      }
+      if (extra?.highlightId) {
+        params.set("highlight", extra.highlightId);
+      }
+      const txQuery = params.toString();
+      return `/transactions${txQuery ? `?${txQuery}` : ""}`;
+
     case "review":
-      return "/transactions";
+      if (extra?.tab === "reviews") {
+        if (extra?.highlightId) {
+          params.set("highlight", extra.highlightId);
+        }
+        const reviewQuery = params.toString();
+        return `/config?tab=reviews${reviewQuery ? `&${reviewQuery}` : ""}`;
+      }
+      if (extra?.tab) {
+        params.set("tab", extra.tab);
+      }
+      if (extra?.highlightId) {
+        params.set("highlight", extra.highlightId);
+      }
+      const reviewTxQuery = params.toString();
+      return `/transactions${reviewTxQuery ? `?${reviewTxQuery}` : ""}`;
+
     case "cleanup":
-      return "/items?view=my";
+      params.set("view", "my");
+      if (extra?.status) {
+        params.set("status", extra.status);
+      }
+      const cleanupQuery = params.toString();
+      return `/items${cleanupQuery ? `?${cleanupQuery}` : ""}`;
+
     case "system":
+      if (extra?.tab) {
+        return `/config?tab=${extra.tab}`;
+      }
       return "/config";
+
     default:
       return null;
   }
@@ -104,7 +144,7 @@ export default function Notifications() {
     if (!notification.read) {
       markAsRead(notification.id);
     }
-    const route = getNotificationRoute(notification.type, notification.relatedId);
+    const route = getNotificationRoute(notification);
     if (route) {
       navigate(route);
     }

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   FolderPlus,
   Edit3,
@@ -12,6 +13,7 @@ import {
   ShoppingCart,
   AlertTriangle,
   AlertCircle,
+  CheckCircle,
   MessageSquare,
   ChevronDown,
   ChevronUp,
@@ -39,6 +41,7 @@ import {
 } from "lucide-react";
 import { useConfigStore } from "@/store/useConfigStore";
 import { useTransactionStore } from "@/store/useTransactionStore";
+import { useItemStore } from "@/store/useItemStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useToast } from "@/components/ui/Toast";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -88,7 +91,19 @@ const TABS: { key: TabKey; label: string; icon: LucideIcon }[] = [
 export default function SystemConfig() {
   const { canManageConfig } = usePermission();
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<TabKey>("categories");
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    if (tabParam === "rules") return "rules";
+    if (tabParam === "reviews") return "reviews";
+    return "categories";
+  });
+
+  useEffect(() => {
+    if (tabParam === "rules") setActiveTab("rules");
+    else if (tabParam === "reviews") setActiveTab("reviews");
+    else setActiveTab("categories");
+  }, [tabParam]);
 
   if (!canManageConfig) {
     return (
@@ -154,10 +169,12 @@ function CategoriesTab() {
   const toggleCategoryActive = useConfigStore((s) => s.toggleCategoryActive);
   const deleteCategory = useConfigStore((s) => s.deleteCategory);
   const { showToast } = useToast();
+  const { getItemsByCategory } = useItemStore();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [toggleTarget, setToggleTarget] = useState<Category | null>(null);
   const [formName, setFormName] = useState("");
   const [formIcon, setFormIcon] = useState("Laptop");
 
@@ -200,11 +217,18 @@ function CategoriesTab() {
   };
 
   const handleToggle = (category: Category) => {
-    toggleCategoryActive(category.id);
-    showToast(
-      category.active ? "分类已禁用" : "分类已启用",
-      "info"
-    );
+    setToggleTarget(category);
+  };
+
+  const confirmToggle = () => {
+    if (toggleTarget) {
+      toggleCategoryActive(toggleTarget.id);
+      showToast(
+        toggleTarget.active ? "分类已禁用" : "分类已启用",
+        "info"
+      );
+      setToggleTarget(null);
+    }
   };
 
   return (
@@ -226,6 +250,7 @@ function CategoriesTab() {
             <tr>
               <th className="px-4 py-3 text-left text-xs font-medium text-dark-400 uppercase">图标</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-dark-400 uppercase">名称</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-dark-400 uppercase">物品数</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-dark-400 uppercase">状态</th>
               <th className="px-4 py-3 text-right text-xs font-medium text-dark-400 uppercase">操作</th>
             </tr>
@@ -233,13 +258,14 @@ function CategoriesTab() {
           <tbody className="divide-y divide-white/5">
             {categories.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-12 text-center text-dark-500">
+                <td colSpan={5} className="px-4 py-12 text-center text-dark-500">
                   暂无分类数据
                 </td>
               </tr>
             ) : (
               categories.map((category) => {
                 const IconComponent = getIconByName(category.icon);
+                const itemCount = getItemsByCategory(category.id).length;
                 return (
                   <tr key={category.id} className="hover:bg-white/5 transition-colors">
                     <td className="px-4 py-4">
@@ -249,6 +275,11 @@ function CategoriesTab() {
                     </td>
                     <td className="px-4 py-4">
                       <p className="text-sm font-medium text-white">{category.name}</p>
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className="text-sm text-dark-300">
+                        {itemCount} 件
+                      </span>
                     </td>
                     <td className="px-4 py-4">
                       <span
@@ -364,10 +395,79 @@ function CategoriesTab() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         title="删除分类"
-        message={`确定要删除分类"${deleteTarget?.name}"吗？此操作不可撤销。`}
         confirmText="删除"
         type="danger"
-      />
+      >
+        <div className="space-y-4">
+          <p className="text-dark-200">
+            确定要删除分类 <span className="text-white font-medium">"{deleteTarget?.name}"</span> 吗？此操作不可撤销。
+          </p>
+          {deleteTarget && (
+            <div className="p-4 rounded-xl bg-yellow-500/10 border border-yellow-500/20">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-yellow-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-yellow-300 mb-1">影响预览</p>
+                  <p className="text-sm text-yellow-200/80">
+                    此分类下有 <span className="font-bold">{getItemsByCategory(deleteTarget.id).length}</span> 件物品。
+                    删除后，这些物品的分类将显示为"未分类"，但物品本身不会被删除。
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        isOpen={!!toggleTarget}
+        onClose={() => setToggleTarget(null)}
+        onConfirm={confirmToggle}
+        title={toggleTarget?.active ? "禁用分类" : "启用分类"}
+        confirmText={toggleTarget?.active ? "禁用" : "启用"}
+        type={toggleTarget?.active ? "warning" : "primary"}
+      >
+        <div className="space-y-4">
+          <p className="text-dark-200">
+            确定要{toggleTarget?.active ? "禁用" : "启用"}分类{" "}
+            <span className="text-white font-medium">"{toggleTarget?.name}"</span> 吗？
+          </p>
+          {toggleTarget && (
+            <div className={cn(
+              "p-4 rounded-xl border",
+              toggleTarget.active
+                ? "bg-yellow-500/10 border-yellow-500/20"
+                : "bg-green-500/10 border-green-500/20"
+            )}>
+              <div className="flex items-start gap-3">
+                {toggleTarget.active ? (
+                  <AlertTriangle className="w-5 h-5 text-yellow-400 flex-shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle className="w-5 h-5 text-green-400 flex-shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <p className={cn(
+                    "text-sm font-medium mb-1",
+                    toggleTarget.active ? "text-yellow-300" : "text-green-300"
+                  )}>
+                    影响预览
+                  </p>
+                  <p className={cn(
+                    "text-sm",
+                    toggleTarget.active ? "text-yellow-200/80" : "text-green-200/80"
+                  )}>
+                    此分类下有 <span className="font-bold">{getItemsByCategory(toggleTarget.id).length}</span> 件物品。
+                    {toggleTarget.active
+                      ? "禁用后，该分类将不再出现在发布表单和筛选器中，已有物品的分类名称保持不变。"
+                      : "启用后，该分类将重新出现在发布表单和筛选器中。"
+                    }
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }
@@ -637,12 +737,20 @@ function ReviewsTab() {
   const resolveAdminReview = useTransactionStore((s) => s.resolveAdminReview);
   const transactions = useTransactionStore((s) => s.transactions);
   const { showToast } = useToast();
+  const [searchParams] = useSearchParams();
 
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const highlightId = searchParams.get("highlight");
+  const pendingReviews = getPendingAdminReviews();
+
+  const [expandedId, setExpandedId] = useState<string | null>(() => highlightId);
   const [adminComment, setAdminComment] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
 
-  const pendingReviews = getPendingAdminReviews();
+  useEffect(() => {
+    if (highlightId && pendingReviews.some(r => r.id === highlightId)) {
+      setExpandedId(highlightId);
+    }
+  }, [highlightId, pendingReviews]);
 
   const getUserById = (id: string) => {
     const allUsers = [
@@ -707,7 +815,12 @@ function ReviewsTab() {
             return (
               <div
                 key={review.id}
-                className="glass-card rounded-xl border border-yellow-500/10 overflow-hidden"
+                className={cn(
+                  "glass-card rounded-xl border overflow-hidden transition-all duration-300",
+                  highlightId === review.id
+                    ? "border-yellow-500/50 ring-2 ring-yellow-500/30 animate-pulse"
+                    : "border-yellow-500/10"
+                )}
               >
                 <div
                   className="p-4 cursor-pointer hover:bg-white/5 transition-colors"

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search, Filter, ChevronDown, X, Package, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ItemGrid from "@/components/common/ItemGrid";
@@ -15,19 +15,57 @@ type ViewMode = "market" | "my";
 
 export default function ItemList() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { items, searchItems, getMarketItems, getItemsByPublisher } =
     useItemStore();
-  const categories = useConfigStore((s) => s.categories);
+  const allCategories = useConfigStore((s) => s.categories);
+  const categories = useMemo(() => allCategories.filter((c) => c.active), [allCategories]);
   const currentUser = useAuthStore((s) => s.currentUser);
   const { isAdmin } = usePermission();
 
-  const [viewMode, setViewMode] = useState<ViewMode>("market");
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    const viewParam = searchParams.get("view");
+    return viewParam === "my" ? "my" : "market";
+  });
   const [keyword, setKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<ItemStatus | "">("");
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const viewParam = searchParams.get("view");
+    const statusParam = searchParams.get("status") as ItemStatus | null;
+    const highlightParam = searchParams.get("highlight");
+
+    if (viewParam === "my") {
+      setViewMode("my");
+    }
+    if (statusParam) {
+      setSelectedStatus(statusParam);
+    }
+    if (highlightParam) {
+      setHighlightId(highlightParam);
+      const timer = setTimeout(() => setHighlightId(null), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [searchParams]);
+
+  const handleViewModeChange = (mode: ViewMode) => {
+    setViewMode(mode);
+    setSelectedStatus("");
+    handleClearFilters();
+    const newParams = new URLSearchParams(searchParams);
+    if (mode === "my") {
+      newParams.set("view", "my");
+    } else {
+      newParams.delete("view");
+      newParams.delete("status");
+    }
+    setSearchParams(newParams, { replace: true });
+  };
 
   const statusOptions = Object.keys(ITEM_STATUS_LABELS) as ItemStatus[];
 
@@ -331,9 +369,7 @@ export default function ItemList() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => {
-                    setViewMode("market");
-                    setSelectedStatus("");
-                    handleClearFilters();
+                    handleViewModeChange("market");
                   }}
                   className={cn(
                     "px-4 py-2 rounded-lg text-sm font-medium transition-all",
@@ -350,8 +386,7 @@ export default function ItemList() {
                 {currentUser && (
                   <button
                     onClick={() => {
-                      setViewMode("my");
-                      handleClearFilters();
+                      handleViewModeChange("my");
                     }}
                     className={cn(
                       "px-4 py-2 rounded-lg text-sm font-medium transition-all",
@@ -389,7 +424,7 @@ export default function ItemList() {
               </div>
             )}
 
-            <ItemGrid items={filteredItems} onItemClick={handleItemClick} />
+            <ItemGrid items={filteredItems} onItemClick={handleItemClick} highlightId={highlightId || undefined} />
           </main>
         </div>
       </div>

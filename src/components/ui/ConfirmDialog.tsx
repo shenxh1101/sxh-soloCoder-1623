@@ -1,17 +1,20 @@
 import Modal from './Modal';
 import { cn } from '@/lib/utils';
+import type { ReactNode } from 'react';
 
-type ConfirmDialogType = 'danger' | 'primary';
+type ConfirmDialogType = 'danger' | 'primary' | 'warning';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
   title: string;
-  message: string;
+  message?: string;
+  children?: ReactNode;
   confirmText?: string;
   cancelText?: string;
   type?: ConfirmDialogType;
+  size?: 'sm' | 'md';
 }
 
 const confirmButtonStyles: Record<ConfirmDialogType, string> = {
@@ -19,6 +22,8 @@ const confirmButtonStyles: Record<ConfirmDialogType, string> = {
     'bg-red-500 text-white hover:bg-red-600 shadow-lg shadow-red-500/30',
   primary:
     'bg-primary-500 text-white hover:bg-primary-600 shadow-lg shadow-primary-500/30',
+  warning:
+    'bg-yellow-500 text-white hover:bg-yellow-600 shadow-lg shadow-yellow-500/30',
 };
 
 export default function ConfirmDialog({
@@ -27,9 +32,11 @@ export default function ConfirmDialog({
   onConfirm,
   title,
   message,
+  children,
   confirmText = '确认',
   cancelText = '取消',
   type = 'primary',
+  size = 'sm',
 }: ConfirmDialogProps) {
   const handleConfirm = () => {
     onConfirm();
@@ -62,9 +69,9 @@ export default function ConfirmDialog({
       onClose={onClose}
       title={title}
       footer={footer}
-      size="sm"
+      size={size}
     >
-      <p className="text-sm text-dark-300">{message}</p>
+      {children || (message && <p className="text-sm text-dark-300">{message}</p>)}
     </Modal>
   );
 }

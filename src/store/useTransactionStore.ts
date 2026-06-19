@@ -72,6 +72,8 @@ export const useTransactionStore = create<TransactionStore>()(
           title: `已发起${typeLabel}申请`,
           content: `您已对「${item?.title ?? "物品"}」发起${typeLabel}申请，等待对方确认。`,
           relatedId: newTransaction.id,
+          relatedType: "transaction",
+          extra: { highlightId: newTransaction.id },
         });
 
         useNotificationStore.getState().addNotification({
@@ -80,6 +82,8 @@ export const useTransactionStore = create<TransactionStore>()(
           title: `收到新的${typeLabel}申请`,
           content: `${buyer?.name ?? "用户"}对您的「${item?.title ?? "物品"}」发起了${typeLabel}申请，请及时处理。`,
           relatedId: newTransaction.id,
+          relatedType: "transaction",
+          extra: { highlightId: newTransaction.id, tab: "pending" },
         });
       },
 
@@ -101,6 +105,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: `${typeLabel}申请已确认`,
             content: `您对「${item?.title ?? "物品"}」的${typeLabel}申请已被确认，请完成交易后进行评价。`,
             relatedId: id,
+            relatedType: "transaction",
+            extra: { highlightId: id },
           });
 
           useNotificationStore.getState().addNotification({
@@ -109,6 +115,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: `已确认${typeLabel}申请`,
             content: `您已确认「${item?.title ?? "物品"}」的${typeLabel}申请，交易进行中。`,
             relatedId: id,
+            relatedType: "transaction",
+            extra: { highlightId: id, tab: "pending" },
           });
         }
       },
@@ -134,6 +142,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: `${typeLabel}交易已完成`,
             content: `您与「${item?.title ?? "物品"}」的${typeLabel}交易已完成，请记得给对方评价。`,
             relatedId: id,
+            relatedType: "transaction",
+            extra: { highlightId: id, tab: "completed" },
           });
 
           useNotificationStore.getState().addNotification({
@@ -142,6 +152,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: `${typeLabel}交易已完成`,
             content: `您的「${item?.title ?? "物品"}」${typeLabel}交易已完成，请记得给对方评价。`,
             relatedId: id,
+            relatedType: "transaction",
+            extra: { highlightId: id, tab: "completed" },
           });
         }
       },
@@ -164,6 +176,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: `${typeLabel}申请已取消`,
             content: `您对「${item?.title ?? "物品"}」的${typeLabel}申请已被取消。`,
             relatedId: id,
+            relatedType: "transaction",
+            extra: { highlightId: id },
           });
 
           useNotificationStore.getState().addNotification({
@@ -172,6 +186,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: `${typeLabel}申请已取消`,
             content: `「${item?.title ?? "物品"}」的${typeLabel}申请已被取消。`,
             relatedId: id,
+            relatedType: "transaction",
+            extra: { highlightId: id },
           });
         }
       },
@@ -208,6 +224,8 @@ export const useTransactionStore = create<TransactionStore>()(
           title: "收到新的评价",
           content: `${reviewer?.name ?? "用户"}对您在「${item?.title ?? "物品"}」交易中的表现给出了 ${data.rating} 星评价。`,
           relatedId: data.transactionId,
+          relatedType: "transaction",
+          extra: { highlightId: data.transactionId, tab: "completed" },
         });
 
         if (newReview.needAdminReview) {
@@ -219,6 +237,8 @@ export const useTransactionStore = create<TransactionStore>()(
               title: "低分评价待复核",
               content: `${reviewer?.name ?? "用户"}对${reviewee?.name ?? "用户"}给出了 ${data.rating} 星低分评价，需要管理员复核。`,
               relatedId: newReview.id,
+              relatedType: "review",
+              extra: { highlightId: newReview.id, tab: "reviews" },
             });
           });
         }
@@ -260,6 +280,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: "低分评价已复核处理",
             content: `您对「${item?.title ?? "物品"}」交易给出的低分评价已被管理员复核处理。管理员备注：${adminComment}`,
             relatedId: review.transactionId,
+            relatedType: "transaction",
+            extra: { highlightId: review.transactionId, tab: "completed" },
           });
 
           useNotificationStore.getState().addNotification({
@@ -268,6 +290,8 @@ export const useTransactionStore = create<TransactionStore>()(
             title: "涉及您的低分评价已复核",
             content: `涉及您的「${item?.title ?? "物品"}」交易低分评价已被管理员复核处理。管理员备注：${adminComment}`,
             relatedId: review.transactionId,
+            relatedType: "transaction",
+            extra: { highlightId: review.transactionId, tab: "completed" },
           });
         }
       },

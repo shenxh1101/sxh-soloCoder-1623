@@ -49,6 +49,7 @@ export interface Item {
   expiresAt: string;
   cleaned: boolean;
   auditComment?: string;
+  auditLogs?: AuditLog[];
 }
 
 export interface Transaction {
@@ -95,6 +96,12 @@ export interface Notification {
   read: boolean;
   createdAt: string;
   relatedId?: string;
+  relatedType?: "item" | "transaction" | "review";
+  extra?: {
+    status?: ItemStatus;
+    tab?: string;
+    highlightId?: string;
+  };
 }
 
 export interface TradeRules {

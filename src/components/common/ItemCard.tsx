@@ -1,16 +1,26 @@
+import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Item } from "@/types";
 import { formatCurrency, formatRelativeTime } from "@/utils/formatters";
 import { ITEM_STATUS_COLORS, ITEM_STATUS_LABELS } from "@/utils/constants";
 import { Tag, Clock } from "lucide-react";
+import { useConfigStore } from "@/store/useConfigStore";
 
 interface ItemCardProps {
   item: Item;
   onClick?: (item: Item) => void;
   className?: string;
+  highlight?: boolean;
 }
 
-export default function ItemCard({ item, onClick, className }: ItemCardProps) {
+export default function ItemCard({ item, onClick, className, highlight }: ItemCardProps) {
+  const categories = useConfigStore((s) => s.categories);
+
+  const categoryName = useMemo(() => {
+    const category = categories.find((c) => c.id === item.categoryId);
+    return category?.name ?? "未分类";
+  }, [categories, item.categoryId]);
+
   const handleClick = () => {
     onClick?.(item);
   };
@@ -19,7 +29,8 @@ export default function ItemCard({ item, onClick, className }: ItemCardProps) {
     <div
       onClick={handleClick}
       className={cn(
-        "glass-card-hover rounded-2xl overflow-hidden cursor-pointer group",
+        "glass-card-hover rounded-2xl overflow-hidden cursor-pointer group transition-all duration-300",
+        highlight && "ring-2 ring-primary-500 ring-offset-2 ring-offset-dark-950 animate-pulse",
         className
       )}
     >
@@ -64,7 +75,7 @@ export default function ItemCard({ item, onClick, className }: ItemCardProps) {
             {formatRelativeTime(item.createdAt)}
           </span>
           <span className="text-xs px-2 py-0.5 rounded-full bg-dark-700 text-dark-300">
-            分类 {item.categoryId}
+            {categoryName}
           </span>
         </div>
       </div>
