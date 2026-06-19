@@ -29,6 +29,8 @@ const FILTER_TABS: { key: FilterKey; label: string }[] = [
   { key: "unread", label: "未读" },
   { key: "audit", label: "审核通知" },
   { key: "transaction", label: "交易通知" },
+  { key: "review", label: "评价通知" },
+  { key: "cleanup", label: "清理通知" },
   { key: "system", label: "系统通知" },
 ];
 
@@ -59,11 +61,15 @@ const TYPE_BADGE_MAP: Record<NotificationType, string> = {
 function getNotificationRoute(type: NotificationType, relatedId?: string): string | null {
   switch (type) {
     case "audit":
-      return "/audit";
+      return relatedId ? `/items/${relatedId}` : "/items";
     case "transaction":
       return "/transactions";
     case "review":
-      return relatedId ? `/review/${relatedId}` : "/transactions";
+      return "/transactions";
+    case "cleanup":
+      return "/items?view=my";
+    case "system":
+      return "/config";
     default:
       return null;
   }

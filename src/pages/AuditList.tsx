@@ -10,6 +10,8 @@ import {
   Calendar,
   CheckSquare,
   AlertCircle,
+  ChevronDown,
+  Building2,
 } from "lucide-react";
 import { usePermission } from "@/hooks/usePermission";
 import { useTimer } from "@/hooks/useTimer";
@@ -41,6 +43,8 @@ export default function AuditList() {
   const [rejectItemId, setRejectItemId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
+  const [selectedDeptId, setSelectedDeptId] = useState<string>("");
+  const [showDeptDropdown, setShowDeptDropdown] = useState(false);
 
   useEffect(() => {
     if (!canAudit) {
@@ -48,22 +52,43 @@ export default function AuditList() {
     }
   }, [canAudit, navigate]);
 
-  const filteredItems = useMemo(() => {
-    let result = items.filter((item) => item.status === activeTab);
-    if (!isAdmin && currentUser) {
+  const deptFilteredItems = useMemo(() => {
+    let result = items;
+    if (isAdmin && selectedDeptId) {
+      result = result.filter((item) => {
+        const publisher = mockUsers.find((u) => u.id === item.publisherId);
+        return publisher?.departmentId === selectedDeptId;
+      });
+    } else if (!isAdmin && currentUser) {
       result = result.filter((item) => {
         const publisher = mockUsers.find((u) => u.id === item.publisherId);
         return publisher?.departmentId === currentUser.departmentId;
       });
     }
     return result;
-  }, [items, activeTab, isAdmin, currentUser]);
+  }, [items, isAdmin, currentUser, selectedDeptId]);
+
+  const filteredItems = useMemo(() => {
+    return deptFilteredItems.filter((item) => item.status === activeTab);
+  }, [deptFilteredItems, activeTab]);
 
   const tabs: { key: TabType; label: string }[] = [
     { key: "pending", label: "待审核" },
     { key: "approved", label: "已通过" },
     { key: "rejected", label: "已拒绝" },
   ];
+
+  const getTabCount = (status: ItemStatus) => {
+    return deptFilteredItems.filter((i) => i.status === status).length;
+  };
+
+  const currentDeptName = useMemo(() => {
+    if (isAdmin) {
+      if (!selectedDeptId) return "全部部门";
+      return mockDepartments.find((d) => d.id === selectedDeptId)?.name || "全部部门";
+    }
+    return mockDepartments.find((d) => d.id === currentUser?.departmentId)?.name || "";
+  }, [isAdmin, selectedDeptId, currentUser]);
 
   const getDeadline = (createdAt: string): string => {
     const { autoApproveHours } = useConfigStore.getState().tradeRules;
@@ -130,10 +155,61 @@ export default function AuditList() {
       <div className="absolute inset-0 grid-bg opacity-30 pointer-events-none" />
       <div className="relative z-10 p-6 lg:p-8">
         <header className="mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">审核管理</h1>
-          <p className="text-dark-400">
-            管理物品发布审核，{isAdmin ? "可查看所有部门" : "仅可查看本部门"}待审核物品
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold text-white mb-2">审核管理</h1>
+              <p className="text-dark-400">
+                管理物品发布审核，{isAdmin ? "可按部门筛选查看" : "仅可查看本部门"}待审核物品
+              </p>
+            </div>
+            {isAdmin && (
+              <div className="relative">
+                <button
+                  onClick={() => setShowDeptDropdown(!showDeptDropdown)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/10 bg-dark-800/50 text-white hover:bg-white/5 transition-colors"
+                >
+                  <Building2 className="w-4 h-4 text-dark-400" />
+                  <span className="text-sm">{currentDeptName}</span>
+                  <ChevronDown className="w-4 h-4 text-dark-400" />
+                </button>
+                {showDeptDropdown && (
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl border border-white/10 bg-dark-900/95 backdrop-blur-xl shadow-xl z-50 py-1">
+                    <button
+                      onClick={() => {
+                        setSelectedDeptId("");
+                        setShowDeptDropdown(false);
+                        setSelectedIds(new Set());
+                      }}
+                      className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
+                        selectedDeptId === ""
+                          ? "text-primary-400 bg-primary-500/10"
+                          : "text-dark-300 hover:bg-white/5 hover:text-white"
+                      }`}
+                    >
+                      全部部门
+                    </button>
+                    {mockDepartments.map((dept) => (
+                      <button
+                        key={dept.id}
+                        onClick={() => {
+                          setSelectedDeptId(dept.id);
+                          setShowDeptDropdown(false);
+                          setSelectedIds(new Set());
+                        }}
+                        className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
+                          selectedDeptId === dept.id
+                            ? "text-primary-400 bg-primary-500/10"
+                            : "text-dark-300 hover:bg-white/5 hover:text-white"
+                        }`}
+                      >
+                        {dept.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </header>
 
         <div className="glass-card rounded-2xl p-6">
@@ -154,7 +230,7 @@ export default function AuditList() {
                 >
                   {tab.label}
                   <span className="ml-2 text-xs opacity-70">
-                    ({items.filter((i) => i.status === tab.key).length})
+                    ({getTabCount(tab.key as ItemStatus)})
                   </span>
                 </button>
               ))}

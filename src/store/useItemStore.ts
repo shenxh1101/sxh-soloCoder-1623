@@ -1,10 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { Item, ItemStatus, Category, DashboardStats } from "../types";
-import { mockItems, mockCategories, mockUsers, mockTransactions } from "../utils/mockData";
+import { Item, ItemStatus, DashboardStats } from "../types";
+import { mockItems, mockUsers, mockTransactions } from "../utils/mockData";
 import { generateId, addDays } from "../utils/formatters";
 import { useConfigStore } from "./useConfigStore";
 import { useTransactionStore } from "./useTransactionStore";
+import { useNotificationStore } from "./useNotificationStore";
 
 interface AddItemData {
   title: string;
@@ -18,7 +19,6 @@ interface AddItemData {
 
 interface ItemStore {
   items: Item[];
-  categories: Category[];
   addItem: (itemData: AddItemData) => void;
   updateItemStatus: (id: string, status: ItemStatus, comment?: string) => void;
   getItem: (id: string) => Item | undefined;
@@ -40,16 +40,16 @@ export const useItemStore = create<ItemStore>()(
   persist(
     (set, get) => ({
       items: mockItems,
-      categories: mockCategories,
 
       addItem: (itemData) => {
         const now = new Date();
+        const { cleanupDays } = useConfigStore.getState().tradeRules;
         const newItem: Item = {
           id: generateId(),
           ...itemData,
           status: "pending",
           createdAt: now.toISOString(),
-          expiresAt: addDays(now, 30).toISOString(),
+          expiresAt: addDays(now, cleanupDays).toISOString(),
           cleaned: false,
         };
         set({ items: [newItem, ...get().items] });
@@ -89,6 +89,7 @@ export const useItemStore = create<ItemStore>()(
       },
 
       approveItem: (id, auditorId, comment) => {
+        const item = get().getItem(id);
         set({
           items: get().items.map((item) =>
             item.id === id
@@ -96,9 +97,20 @@ export const useItemStore = create<ItemStore>()(
               : item
           ),
         });
+        if (item) {
+          const auditor = mockUsers.find((u) => u.id === auditorId);
+          useNotificationStore.getState().addNotification({
+            userId: item.publisherId,
+            type: "audit",
+            title: "物品审核通过",
+            content: `您发布的「${item.title}」已被${auditor?.name ?? "管理员"}审核通过，现已上架。`,
+            relatedId: id,
+          });
+        }
       },
 
       rejectItem: (id, auditorId, comment) => {
+        const item = get().getItem(id);
         set({
           items: get().items.map((item) =>
             item.id === id
@@ -106,6 +118,16 @@ export const useItemStore = create<ItemStore>()(
               : item
           ),
         });
+        if (item) {
+          const auditor = mockUsers.find((u) => u.id === auditorId);
+          useNotificationStore.getState().addNotification({
+            userId: item.publisherId,
+            type: "audit",
+            title: "物品审核未通过",
+            content: `您发布的「${item.title}」被${auditor?.name ?? "管理员"}拒绝，原因：${comment}`,
+            relatedId: id,
+          });
+        }
       },
 
       autoApproveExpiredItems: () => {
@@ -167,7 +189,8 @@ export const useItemStore = create<ItemStore>()(
       },
 
       getDashboardStats: () => {
-        const { items, categories } = get();
+        const { items } = get();
+        const categories = useConfigStore.getState().categories;
         const transactions = useTransactionStore.getState().transactions;
         const totalItems = items.length;
         const approvedItems = items.filter((i) => i.status === "approved").length;

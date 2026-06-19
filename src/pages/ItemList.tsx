@@ -4,6 +4,7 @@ import { Search, Filter, ChevronDown, X, Package, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ItemGrid from "@/components/common/ItemGrid";
 import { useItemStore } from "@/store/useItemStore";
+import { useConfigStore } from "@/store/useConfigStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { usePermission } from "@/hooks/usePermission";
 import { Item, ItemStatus } from "@/types";
@@ -14,8 +15,9 @@ type ViewMode = "market" | "my";
 
 export default function ItemList() {
   const navigate = useNavigate();
-  const { items, categories, searchItems, getMarketItems, getItemsByPublisher } =
+  const { items, searchItems, getMarketItems, getItemsByPublisher } =
     useItemStore();
+  const categories = useConfigStore((s) => s.categories);
   const currentUser = useAuthStore((s) => s.currentUser);
   const { isAdmin } = usePermission();
 

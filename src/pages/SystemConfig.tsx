@@ -11,6 +11,7 @@ import {
   Tag,
   ShoppingCart,
   AlertTriangle,
+  AlertCircle,
   MessageSquare,
   ChevronDown,
   ChevronUp,
@@ -377,9 +378,37 @@ function RulesTab() {
   const { showToast } = useToast();
 
   const [formData, setFormData] = useState(tradeRules);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
 
+  const validateRules = (): boolean => {
+    const newErrors: Record<string, string> = {};
+
+    if (formData.autoApproveHours < 1 || formData.autoApproveHours > 720) {
+      newErrors.autoApproveHours = "自动审核时长需在1-720小时之间";
+    }
+    if (formData.cleanupDays < 1 || formData.cleanupDays > 365) {
+      newErrors.cleanupDays = "清理天数需在1-365天之间";
+    }
+    if (formData.lowRatingThreshold < 1 || formData.lowRatingThreshold > 5) {
+      newErrors.lowRatingThreshold = "低分阈值需在1-5分之间";
+    }
+    if (formData.maxPrice < 1 || formData.maxPrice > 999999) {
+      newErrors.maxPrice = "最高价格需在1-999999元之间";
+    }
+    if (formData.autoApproveHours >= formData.cleanupDays * 24) {
+      newErrors.autoApproveHours = "自动审核时长不能大于等于清理天数换算的小时数";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
   const handleSave = () => {
+    if (!validateRules()) {
+      showToast("请检查规则配置是否正确", "warning");
+      return;
+    }
     setIsSaving(true);
     setTimeout(() => {
       updateTradeRules(formData);
@@ -388,112 +417,216 @@ function RulesTab() {
     }, 300);
   };
 
+  const handleChange = (field: keyof typeof formData, value: number | boolean) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
+  };
+
+  const ruleImpacts = [
+    {
+      field: "autoApproveHours",
+      title: "自动审核通过时长",
+      value: `${formData.autoApproveHours} 小时`,
+      impact: "物品发布后超过此时长无人审核将自动通过",
+      affected: ["审核管理页面", "后台自动审核任务"],
+    },
+    {
+      field: "cleanupDays",
+      title: "自动清理天数",
+      value: `${formData.cleanupDays} 天`,
+      impact: "已上架物品超过此时长未成交将自动清理下架",
+      affected: ["物品列表", "后台自动清理任务", "通知中心"],
+    },
+    {
+      field: "lowRatingThreshold",
+      title: "低分评价阈值",
+      value: `${formData.lowRatingThreshold} 分`,
+      impact: "交易评价低于此分数将触发管理员人工复核",
+      affected: ["评价流程", "系统配置-低分评价复核"],
+    },
+    {
+      field: "maxPrice",
+      title: "最高价格",
+      value: `¥${formData.maxPrice.toLocaleString()}`,
+      impact: "发布物品时价格不得超过此上限",
+      affected: ["发布物品页面", "价格验证逻辑"],
+    },
+  ];
+
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 max-w-4xl">
       <div>
         <h3 className="card-title flex items-center gap-2">
           <ShoppingCart className="w-5 h-5 text-primary-400" />
           交易规则配置
         </h3>
-        <p className="text-sm text-dark-400">设置平台交易的自动化规则</p>
+        <p className="text-sm text-dark-400">设置平台交易的自动化规则，保存后立即生效</p>
       </div>
 
-      <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="label-text">自动审核通过时长 (小时)</label>
-            <input
-              type="number"
-              min={0}
-              className="input-field"
-              value={formData.autoApproveHours}
-              onChange={(e) =>
-                setFormData({ ...formData, autoApproveHours: Number(e.target.value) })
-              }
-            />
-            <p className="mt-1 text-xs text-dark-500">物品发布后超过此时长自动审核通过</p>
-          </div>
-          <div>
-            <label className="label-text">自动清理天数 (天)</label>
-            <input
-              type="number"
-              min={0}
-              className="input-field"
-              value={formData.cleanupDays}
-              onChange={(e) =>
-                setFormData({ ...formData, cleanupDays: Number(e.target.value) })
-              }
-            />
-            <p className="mt-1 text-xs text-dark-500">物品超过此时长未售出自动清理</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="label-text">低分评价阈值 (分)</label>
-            <input
-              type="number"
-              min={1}
-              max={5}
-              step={0.5}
-              className="input-field"
-              value={formData.lowRatingThreshold}
-              onChange={(e) =>
-                setFormData({ ...formData, lowRatingThreshold: Number(e.target.value) })
-              }
-            />
-            <p className="mt-1 text-xs text-dark-500">低于此分数的评价将触发管理员复核</p>
-          </div>
-          <div>
-            <label className="label-text">最高价格 (元)</label>
-            <input
-              type="number"
-              min={0}
-              className="input-field"
-              value={formData.maxPrice}
-              onChange={(e) =>
-                setFormData({ ...formData, maxPrice: Number(e.target.value) })
-              }
-            />
-            <p className="mt-1 text-xs text-dark-500">物品发布价格不得超过此上限</p>
-          </div>
-        </div>
-
-        <div className="glass-card rounded-xl p-4 border border-white/5">
-          <div className="flex items-center justify-between">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <p className="text-sm font-medium text-white">允许物品交换</p>
-              <p className="text-xs text-dark-400 mt-0.5">开启后用户可以选择以物换物</p>
-            </div>
-            <button
-              onClick={() =>
-                setFormData({ ...formData, allowExchange: !formData.allowExchange })
-              }
-              className={cn(
-                "relative h-7 w-12 rounded-full transition-colors",
-                formData.allowExchange ? "bg-primary-500" : "bg-dark-600"
-              )}
-            >
-              <div
+              <label className="label-text">自动审核通过时长 (小时)</label>
+              <input
+                type="number"
+                min={1}
+                max={720}
                 className={cn(
-                  "absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-lg transition-transform",
-                  formData.allowExchange ? "translate-x-[22px]" : "translate-x-0.5"
+                  "input-field",
+                  errors.autoApproveHours && "border-red-500/50 focus:border-red-500/50 focus:ring-red-500/20"
                 )}
+                value={formData.autoApproveHours}
+                onChange={(e) => handleChange("autoApproveHours", Number(e.target.value))}
               />
+              <p className="mt-1 text-xs text-dark-500">物品发布后超过此时长自动审核通过</p>
+              {errors.autoApproveHours && (
+                <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {errors.autoApproveHours}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="label-text">自动清理天数 (天)</label>
+              <input
+                type="number"
+                min={1}
+                max={365}
+                className={cn(
+                  "input-field",
+                  errors.cleanupDays && "border-red-500/50 focus:border-red-500/50 focus:ring-red-500/20"
+                )}
+                value={formData.cleanupDays}
+                onChange={(e) => handleChange("cleanupDays", Number(e.target.value))}
+              />
+              <p className="mt-1 text-xs text-dark-500">物品超过此时长未售出自动清理</p>
+              {errors.cleanupDays && (
+                <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {errors.cleanupDays}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="label-text">低分评价阈值 (分)</label>
+              <input
+                type="number"
+                min={1}
+                max={5}
+                step={0.5}
+                className={cn(
+                  "input-field",
+                  errors.lowRatingThreshold && "border-red-500/50 focus:border-red-500/50 focus:ring-red-500/20"
+                )}
+                value={formData.lowRatingThreshold}
+                onChange={(e) => handleChange("lowRatingThreshold", Number(e.target.value))}
+              />
+              <p className="mt-1 text-xs text-dark-500">低于此分数的评价将触发管理员复核</p>
+              {errors.lowRatingThreshold && (
+                <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {errors.lowRatingThreshold}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="label-text">最高价格 (元)</label>
+              <input
+                type="number"
+                min={1}
+                max={999999}
+                className={cn(
+                  "input-field",
+                  errors.maxPrice && "border-red-500/50 focus:border-red-500/50 focus:ring-red-500/20"
+                )}
+                value={formData.maxPrice}
+                onChange={(e) => handleChange("maxPrice", Number(e.target.value))}
+              />
+              <p className="mt-1 text-xs text-dark-500">物品发布价格不得超过此上限</p>
+              {errors.maxPrice && (
+                <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" />
+                  {errors.maxPrice}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="glass-card rounded-xl p-4 border border-white/5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-white">允许物品交换</p>
+                <p className="text-xs text-dark-400 mt-0.5">开启后用户可以选择以物换物</p>
+              </div>
+              <button
+                onClick={() => handleChange("allowExchange", !formData.allowExchange)}
+                className={cn(
+                  "relative h-7 w-12 rounded-full transition-colors",
+                  formData.allowExchange ? "bg-primary-500" : "bg-dark-600"
+                )}
+              >
+                <div
+                  className={cn(
+                    "absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-lg transition-transform",
+                    formData.allowExchange ? "translate-x-[22px]" : "translate-x-0.5"
+                  )}
+                />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 pt-4 border-t border-white/10">
+            <button
+              onClick={handleSave}
+              disabled={isSaving}
+              className="btn-primary flex items-center gap-2"
+            >
+              <Save className="w-4 h-4" />
+              {isSaving ? "保存中..." : "保存规则"}
             </button>
           </div>
         </div>
-      </div>
 
-      <div className="flex items-center gap-3 pt-4 border-t border-white/10">
-        <button
-          onClick={handleSave}
-          disabled={isSaving}
-          className="btn-primary flex items-center gap-2"
-        >
-          <Save className="w-4 h-4" />
-          {isSaving ? "保存中..." : "保存规则"}
-        </button>
+        <div className="space-y-3">
+          <h4 className="text-sm font-semibold text-white flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-primary-400" />
+            规则影响预览
+          </h4>
+          <div className="space-y-3">
+            {ruleImpacts.map((rule) => (
+              <div
+                key={rule.field}
+                className="glass-card rounded-xl p-4 border border-white/5 hover:border-primary-500/30 transition-colors"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-medium text-white">{rule.title}</span>
+                  <span className="text-sm font-bold text-primary-400">{rule.value}</span>
+                </div>
+                <p className="text-xs text-dark-400 mb-2">{rule.impact}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {rule.affected.map((aff) => (
+                    <span
+                      key={aff}
+                      className="text-xs px-2 py-0.5 rounded-full bg-dark-700/50 text-dark-300 border border-white/5"
+                    >
+                      {aff}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

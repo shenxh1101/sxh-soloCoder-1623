@@ -28,10 +28,10 @@ export default function ItemDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { getItem, categories, decreaseStock } = useItemStore();
+  const { getItem, decreaseStock } = useItemStore();
   const { currentUser } = useAuthStore();
   const { createTransaction } = useTransactionStore();
-  const { tradeRules } = useConfigStore();
+  const { tradeRules, categories } = useConfigStore();
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);

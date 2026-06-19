@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import Modal from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useItemStore } from "@/store/useItemStore";
+import { useConfigStore } from "@/store/useConfigStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import {
   validateItemTitle,
@@ -44,7 +45,8 @@ interface FormErrors {
 export default function ItemPublish() {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { categories, addItem } = useItemStore();
+  const { addItem } = useItemStore();
+  const categories = useConfigStore((s) => s.categories.filter((c) => c.active));
   const { currentUser } = useAuthStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
