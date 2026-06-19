@@ -1,0 +1,426 @@
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Package,
+  CheckCircle,
+  XCircle,
+  Clock,
+  User,
+  Building,
+  Calendar,
+  CheckSquare,
+  AlertCircle,
+} from "lucide-react";
+import { usePermission } from "@/hooks/usePermission";
+import { useTimer } from "@/hooks/useTimer";
+import { useItemStore } from "@/store/useItemStore";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useToast } from "@/components/ui/Toast";
+import { Item, ItemStatus } from "@/types";
+import { mockUsers, mockDepartments } from "@/utils/mockData";
+import { formatDate, addHours } from "@/utils/formatters";
+import { ITEM_STATUS_LABELS, ITEM_STATUS_COLORS } from "@/utils/constants";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Modal from "@/components/ui/Modal";
+
+type TabType = "pending" | "approved" | "rejected";
+
+export default function AuditList() {
+  const navigate = useNavigate();
+  const { canAudit, isAdmin } = usePermission();
+  const currentUser = useAuthStore((s) => s.currentUser);
+  const items = useItemStore((s) => s.items);
+  const approveItem = useItemStore((s) => s.approveItem);
+  const rejectItem = useItemStore((s) => s.rejectItem);
+  const autoApproveExpiredItems = useItemStore((s) => s.autoApproveExpiredItems);
+  const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<TabType>("pending");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectItemId, setRejectItemId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    if (!canAudit) {
+      navigate("/");
+    }
+  }, [canAudit, navigate]);
+
+  useEffect(() => {
+    autoApproveExpiredItems();
+  }, [autoApproveExpiredItems]);
+
+  const filteredItems = useMemo(() => {
+    let result = items.filter((item) => item.status === activeTab);
+    if (!isAdmin && currentUser) {
+      result = result.filter((item) => {
+        const publisher = mockUsers.find((u) => u.id === item.publisherId);
+        return publisher?.departmentId === currentUser.departmentId;
+      });
+    }
+    return result;
+  }, [items, activeTab, isAdmin, currentUser]);
+
+  const tabs: { key: TabType; label: string }[] = [
+    { key: "pending", label: "待审核" },
+    { key: "approved", label: "已通过" },
+    { key: "rejected", label: "已拒绝" },
+  ];
+
+  const getDeadline = (createdAt: string): string => {
+    return addHours(new Date(createdAt), 48).toISOString();
+  };
+
+  const handleSelectAll = () => {
+    if (selectedIds.size === filteredItems.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredItems.map((i) => i.id)));
+    }
+  };
+
+  const handleSelectOne = (id: string) => {
+    const newSelected = new Set(selectedIds);
+    if (newSelected.has(id)) {
+      newSelected.delete(id);
+    } else {
+      newSelected.add(id);
+    }
+    setSelectedIds(newSelected);
+  };
+
+  const handleApprove = (id: string) => {
+    if (!currentUser) return;
+    approveItem(id, currentUser.id);
+    showToast("审核通过成功", "success");
+  };
+
+  const handleBatchApprove = () => {
+    if (!currentUser) return;
+    selectedIds.forEach((id) => {
+      approveItem(id, currentUser.id);
+    });
+    showToast(`已批量通过 ${selectedIds.size} 条审核`, "success");
+    setSelectedIds(new Set());
+    setBatchConfirmOpen(false);
+  };
+
+  const openRejectModal = (id: string) => {
+    setRejectItemId(id);
+    setRejectReason("");
+    setRejectModalOpen(true);
+  };
+
+  const handleReject = () => {
+    if (!currentUser || !rejectItemId) return;
+    if (!rejectReason.trim()) {
+      showToast("请填写拒绝原因", "warning");
+      return;
+    }
+    rejectItem(rejectItemId, currentUser.id, rejectReason.trim());
+    showToast("已拒绝该物品", "success");
+    setRejectModalOpen(false);
+    setRejectItemId(null);
+    setRejectReason("");
+  };
+
+  if (!canAudit) return null;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-950">
+      <div className="absolute inset-0 grid-bg opacity-30 pointer-events-none" />
+      <div className="relative z-10 p-6 lg:p-8">
+        <header className="mb-8">
+          <h1 className="text-3xl font-bold text-white mb-2">审核管理</h1>
+          <p className="text-dark-400">
+            管理物品发布审核，{isAdmin ? "可查看所有部门" : "仅可查看本部门"}待审核物品
+          </p>
+        </header>
+
+        <div className="glass-card rounded-2xl p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+            <div className="flex gap-2">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => {
+                    setActiveTab(tab.key);
+                    setSelectedIds(new Set());
+                  }}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                    activeTab === tab.key
+                      ? "bg-primary-500 text-white shadow-lg shadow-primary-500/30"
+                      : "bg-white/5 text-dark-300 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  {tab.label}
+                  <span className="ml-2 text-xs opacity-70">
+                    ({items.filter((i) => i.status === tab.key).length})
+                  </span>
+                </button>
+              ))}
+            </div>
+            {activeTab === "pending" && selectedIds.size > 0 && (
+              <button
+                onClick={() => setBatchConfirmOpen(true)}
+                className="btn-primary flex items-center gap-2"
+              >
+                <CheckSquare className="w-4 h-4" />
+                批量通过 ({selectedIds.size})
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-white/10">
+                  {activeTab === "pending" && (
+                    <th className="text-left py-3 px-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.size === filteredItems.length && filteredItems.length > 0}
+                        onChange={handleSelectAll}
+                        className="w-4 h-4 rounded border-white/20 bg-white/5"
+                      />
+                    </th>
+                  )}
+                  <th className="text-left py-3 px-4 text-xs font-medium text-dark-400 uppercase tracking-wider">
+                    物品
+                  </th>
+                  <th className="text-left py-3 px-4 text-xs font-medium text-dark-400 uppercase tracking-wider">
+                    发布者
+                  </th>
+                  <th className="text-left py-3 px-4 text-xs font-medium text-dark-400 uppercase tracking-wider">
+                    部门
+                  </th>
+                  <th className="text-left py-3 px-4 text-xs font-medium text-dark-400 uppercase tracking-wider">
+                    发布时间
+                  </th>
+                  {activeTab === "pending" && (
+                    <th className="text-left py-3 px-4 text-xs font-medium text-dark-400 uppercase tracking-wider">
+                      剩余时间
+                    </th>
+                  )}
+                  <th className="text-left py-3 px-4 text-xs font-medium text-dark-400 uppercase tracking-wider">
+                    状态
+                  </th>
+                  <th className="text-left py-3 px-4 text-xs font-medium text-dark-400 uppercase tracking-wider">
+                    操作
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={activeTab === "pending" ? 8 : 7} className="py-12 text-center">
+                      <div className="text-dark-500">
+                        <Package className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                        <p>暂无数据</p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredItems.map((item) => (
+                    <AuditRow
+                      key={item.id}
+                      item={item}
+                      activeTab={activeTab}
+                      isSelected={selectedIds.has(item.id)}
+                      onSelect={() => handleSelectOne(item.id)}
+                      onApprove={() => handleApprove(item.id)}
+                      onReject={() => openRejectModal(item.id)}
+                      getDeadline={getDeadline}
+                    />
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        isOpen={batchConfirmOpen}
+        onClose={() => setBatchConfirmOpen(false)}
+        onConfirm={handleBatchApprove}
+        title="批量通过确认"
+        message={`确定要通过选中的 ${selectedIds.size} 条物品审核吗？`}
+        confirmText="确认通过"
+        type="primary"
+      />
+
+      <Modal
+        isOpen={rejectModalOpen}
+        onClose={() => setRejectModalOpen(false)}
+        title="拒绝审核"
+        size="md"
+        footer={
+          <>
+            <button
+              onClick={() => setRejectModalOpen(false)}
+              className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-dark-300 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              取消
+            </button>
+            <button
+              onClick={handleReject}
+              className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-600 shadow-lg shadow-red-500/30"
+            >
+              确认拒绝
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20">
+            <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
+            <p className="text-sm text-red-300">请填写拒绝原因，发布者将收到通知</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-dark-300 mb-2">
+              拒绝原因 <span className="text-red-400">*</span>
+            </label>
+            <textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="请输入拒绝原因..."
+              rows={4}
+              className="w-full rounded-lg border border-white/10 bg-dark-800/50 px-4 py-3 text-sm text-white placeholder:text-dark-500 focus:border-red-500/50 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+            />
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+interface AuditRowProps {
+  item: Item;
+  activeTab: TabType;
+  isSelected: boolean;
+  onSelect: () => void;
+  onApprove: () => void;
+  onReject: () => void;
+  getDeadline: (createdAt: string) => string;
+}
+
+function AuditRow({
+  item,
+  activeTab,
+  isSelected,
+  onSelect,
+  onApprove,
+  onReject,
+  getDeadline,
+}: AuditRowProps) {
+  const publisher = mockUsers.find((u) => u.id === item.publisherId);
+  const department = mockDepartments.find((d) => d.id === publisher?.departmentId);
+  const deadline = getDeadline(item.createdAt);
+  const timer = useTimer(deadline);
+
+  return (
+    <tr className="border-b border-white/5 hover:bg-white/5 transition-colors">
+      {activeTab === "pending" && (
+        <td className="py-4 px-4">
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={onSelect}
+            className="w-4 h-4 rounded border-white/20 bg-white/5"
+          />
+        </td>
+      )}
+      <td className="py-4 px-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-dark-800 overflow-hidden flex-shrink-0 border border-white/10">
+            {item.images[0] ? (
+              <img src={item.images[0]} alt={item.title} className="w-full h-full object-cover" />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center">
+                <Package className="w-5 h-5 text-dark-500" />
+              </div>
+            )}
+          </div>
+          <div>
+            <p className="text-sm font-medium text-white truncate max-w-[200px]">{item.title}</p>
+            <p className="text-xs text-dark-400">¥{item.price.toFixed(2)}</p>
+          </div>
+        </div>
+      </td>
+      <td className="py-4 px-4">
+        <div className="flex items-center gap-2">
+          {publisher?.avatar ? (
+            <img src={publisher.avatar} alt="" className="w-6 h-6 rounded-full" />
+          ) : (
+            <div className="w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center">
+              <User className="w-3 h-3 text-dark-400" />
+            </div>
+          )}
+          <span className="text-sm text-dark-200">{publisher?.name ?? "-"}</span>
+        </div>
+      </td>
+      <td className="py-4 px-4">
+        <div className="flex items-center gap-1.5 text-sm text-dark-300">
+          <Building className="w-4 h-4 text-dark-500" />
+          {department?.name ?? "-"}
+        </div>
+      </td>
+      <td className="py-4 px-4">
+        <div className="flex items-center gap-1.5 text-sm text-dark-300">
+          <Calendar className="w-4 h-4 text-dark-500" />
+          {formatDate(item.createdAt)}
+        </div>
+      </td>
+      {activeTab === "pending" && (
+        <td className="py-4 px-4">
+          <div
+            className={`flex items-center gap-1.5 text-sm font-mono ${
+              timer.isExpired ? "text-green-400" : timer.hours < 6 ? "text-red-400" : "text-dark-200"
+            }`}
+          >
+            <Clock className="w-4 h-4" />
+            {timer.isExpired ? "已超时(自动通过)" : timer.formatted}
+          </div>
+        </td>
+      )}
+      <td className="py-4 px-4">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+            ITEM_STATUS_COLORS[item.status as keyof typeof ITEM_STATUS_COLORS]
+          }`}
+        >
+          {ITEM_STATUS_LABELS[item.status as keyof typeof ITEM_STATUS_LABELS]}
+        </span>
+        {item.auditComment && activeTab === "rejected" && (
+          <p className="text-xs text-dark-400 mt-1 max-w-[180px] truncate" title={item.auditComment}>
+            原因: {item.auditComment}
+          </p>
+        )}
+      </td>
+      <td className="py-4 px-4">
+        {activeTab === "pending" && (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onApprove}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-green-500/10 text-green-400 border border-green-500/20 hover:bg-green-500/20 transition-colors"
+            >
+              <CheckCircle className="w-3.5 h-3.5" />
+              通过
+            </button>
+            <button
+              onClick={onReject}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-colors"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              拒绝
+            </button>
+          </div>
+        )}
+        {activeTab !== "pending" && <span className="text-sm text-dark-500">-</span>}
+      </td>
+    </tr>
+  );
+}
